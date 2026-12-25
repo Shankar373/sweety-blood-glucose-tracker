@@ -1,0 +1,39 @@
+export const SLOTS = ['Morning (fasting)', 'After breakfast', 'After lunch', 'After dinner'];
+
+export function parsePagination(pageInput, limitInput) {
+  const page = pageInput === undefined ? 1 : Number(pageInput);
+  const limit = limitInput === undefined ? 20 : Number(limitInput);
+  if (!Number.isInteger(page) || page < 1) return { error: 'Page must be a positive whole number.' };
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) return { error: 'Limit must be a whole number between 1 and 100.' };
+  return { page, limit, offset: (page - 1) * limit };
+}
+
+export function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function validateReading(input) {
+  if (input.value === undefined || input.value === null || input.value === '') return 'Please enter a glucose value.';
+  const value = Number(input.value);
+  if (!Number.isInteger(value) || value < 40 || value > 600) return 'Value must be between 40 and 600 mg/dl.';
+  if (!SLOTS.includes(input.slot)) return 'Please choose a valid time slot.';
+  if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return 'Please choose a valid date.';
+  const parsed = new Date(`${input.date}T00:00:00`);
+  if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== input.date) return 'Please choose a valid date.';
+  if (input.date > localDateString()) return 'Date cannot be in the future.';
+  return null;
+}
+
+export function calculateStats(rows) {
+  if (!rows.length) return { highest: null, lowest: null, average: null, count: 0 };
+  const values = rows.map((row) => Number(row.value));
+  return {
+    highest: Math.max(...values),
+    lowest: Math.min(...values),
+    average: Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10,
+    count: values.length
+  };
+}
