@@ -1,0 +1,109 @@
+# Sweety – Blood Glucose Tracker
+
+Sweety is a small, personal glucose tracker. Patients can record up to four mg/dl readings per day and review daily, month-to-date, and previous-month reports.
+
+## Stack and decisions
+
+- **React + Vite** for the browser app, with a **Node.js + Express** API and **PostgreSQL** storage. The brief says “MERN + PostgreSQL”; MERN conventionally uses MongoDB, so this project uses the explicitly requested PostgreSQL database (the resulting stack is commonly called PERN).
+- **JWT bearer tokens** authenticate API requests. The browser keeps the token in `localStorage` for this small assignment app; protected API routes verify it and associate every reading query with the authenticated user.
+- **bcrypt** hashes passwords. Plain-text passwords are never stored.
+- Dates are calendar dates (`YYYY-MM-DD`) interpreted in the user's local browser calendar. The API rejects future dates according to the server's local date.
+- Reports use the selected date for daily and month-to-date periods, and the entire preceding calendar month for the monthly report.
+- Redis, charts, Docker and doctor accounts are out of scope until the required features are complete.
+
+## Requirements
+
+- Node.js 20 or newer and npm
+- PostgreSQL 14 or newer
+
+## Database setup
+
+1. Start PostgreSQL and create a database named `sweety` (owner `postgres` is fine for local development).
+2. Copy `server/.env.example` to `server/.env` and set `DATABASE_URL` to your local PostgreSQL connection string.
+3. Set `JWT_SECRET` to a long random value. For example, in PowerShell run `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and copy the result into `server/.env`.
+4. Copy `client/.env.example` to `client/.env` if you need to set a non-default API URL. Leave `VITE_API_URL` empty for local development.
+
+The root `.env.example` lists every variable used by both applications. Never commit real `.env` files or secrets.
+
+The API creates its tables on startup. To load demo data, run `npm run seed -w server`. This creates or refreshes the demo account `demo@sweety.local` with password `SweetyDemo2026!`, three readings for today, and three readings from the previous month. The credentials are for local demonstration only.
+
+## Install and run
+
+From the project root, install dependencies:
+
+```sh
+npm install
+```
+
+Run both applications together:
+
+```sh
+npm run dev
+```
+
+Or run the server and client separately in two terminals:
+
+```sh
+npm run dev -w server
+npm run dev -w client
+```
+
+The API listens on port 4000 and Vite serves the UI on port 5173. Open `http://localhost:5173`, create an account, or use the seeded demo account.
+
+## Tests and build
+
+Run the server validation and report tests:
+
+```sh
+npm test
+```
+
+Build the production frontend bundle:
+
+```sh
+npm run build
+```
+
+The Vite development proxy defaults API requests to `http://localhost:4000`.
+
+## Features
+
+- Signup and login with hashed passwords and JWT-protected routes.
+- Create, view, edit, and delete readings for Morning (fasting), After breakfast, After lunch, and After dinner.
+- Validation for required values, integer values from 40 to 600 mg/dl, duplicate daily slots, four readings per day, and future dates.
+- Daily, month-to-date, and previous-month reports with high, low, average (1 decimal), and count. The daily report also lists slot details.
+- Data ownership is enforced in API queries, so a user cannot access another user's readings by changing an ID.
+- Bonus: `GET /api/readings` supports `?page=1&limit=20` (maximum limit 100) and returns pagination metadata.
+
+## API overview
+
+- `POST /api/auth/register` and `POST /api/auth/login`
+- `GET /api/auth/me`
+- `GET /api/readings?date=YYYY-MM-DD`, `POST /api/readings`
+- `PUT /api/readings/:id`, `DELETE /api/readings/:id`
+- `GET /api/reports?date=YYYY-MM-DD`
+- `GET /api/health`
+
+Protected routes require `Authorization: Bearer <token>`. API errors include a human-readable `error` field.
+
+## Screenshots
+
+The screenshots show the sign-in and account creation screens:
+
+![Sweety sign-in screen](docs/screenshots/sign-in.png)
+
+![Sweety account creation screen](docs/screenshots/sign-up.png)
+
+The screenshots show the built frontend. Start PostgreSQL and seed the database to explore the authenticated dashboard and reports locally.
+
+## Notes
+
+- Readings use calendar dates and one of four fixed time slots; there is no separate time-of-day field.
+- Dates are rejected if they are in the future according to the API server's local date.
+- JWTs expire after seven days and are stored in browser local storage for this assignment.
+- Given more time, I would add database migrations, stronger automated API/integration tests, pagination controls in the UI, and secure cookie-based authentication for production.
+
+## Known limitations
+
+- For a production deployment, serve the app over HTTPS, use secure cookie-based token storage or a carefully managed refresh-token flow, add rate limiting and email verification, and configure database backups and migrations.
+- The development setup expects PostgreSQL to be installed and running separately; Docker is an optional bonus task and is not included.
