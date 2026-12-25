@@ -30,6 +30,20 @@ test('report periods include the selected day and the full previous month', () =
   assert.deepEqual(periods.previousMonth.map((row) => row.date), ['2026-11-01', '2026-11-30']);
 });
 
+test('report periods normalize PostgreSQL Date objects without dropping daily readings', () => {
+  const rows = [
+    { id: 41, date: new Date(2026, 10, 30), slot: 'Morning (fasting)', value: 110 },
+    { id: 42, date: new Date(2026, 11, 25), slot: 'After breakfast', value: 142 }
+  ];
+
+  const periods = splitReportReadings(rows, '2026-12-25');
+  assert.equal(periods.daily.length, 1);
+  assert.equal(periods.daily[0].id, 42);
+  assert.equal(periods.daily[0].value, 142);
+  assert.equal(periods.monthToDate.length, 1);
+  assert.equal(periods.previousMonth.length, 1);
+});
+
 test('pagination defaults to page one with twenty rows and enforces bounds', () => {
   assert.deepEqual(parsePagination(undefined, undefined), { page: 1, limit: 20, offset: 0 });
   assert.deepEqual(parsePagination('3', '10'), { page: 3, limit: 10, offset: 20 });

@@ -42,7 +42,7 @@ export function splitReportReadings(rows, date) {
   const monthStart = `${date.slice(0, 7)}-01`;
   const selected = new Date(`${date}T00:00:00`);
   const previousMonthStart = localDateString(new Date(selected.getFullYear(), selected.getMonth() - 1, 1));
-  const rowDate = (row) => String(row.date).slice(0, 10);
+  const rowDate = (row) => row.date instanceof Date ? localDateString(row.date) : String(row.date).slice(0, 10);
 
   return {
     daily: rows.filter((row) => rowDate(row) === date),

@@ -52,7 +52,7 @@ The API listens on port 4000 and Vite serves the UI on port 5173. Open `http://l
 
 ## Tests and build
 
-Run the server validation and report tests:
+Run the server validation, report-boundary, and reading-lifecycle API tests (the lifecycle test uses an isolated in-memory pool and does not change your PostgreSQL data):
 
 ```sh
 npm test
