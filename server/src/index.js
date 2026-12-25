@@ -4,7 +4,7 @@ import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import { pool, initializeDatabase } from './db.js';
 import { createToken, requireAuth } from './auth.js';
-import { calculateStats, localDateString, parsePagination, validateReading } from './validation.js';
+import { calculateStats, localDateString, parsePagination, splitReportReadings, validateReading } from './validation.js';
 
 if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET must be set.');
 const app = express();
@@ -134,10 +134,8 @@ app.get('/api/reports', requireAuth, async (req, res, next) => {
     const prev = new Date(selected.getFullYear(), selected.getMonth() - 1, 1);
     const prevStart = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-01`;
     const prevEnd = date.slice(0, 7) + '-01';
-    const { rows } = await pool.query('SELECT reading_date AS date, slot, value FROM readings WHERE user_id = $1 AND reading_date >= $2 AND reading_date < $3 ORDER BY reading_date, CASE slot WHEN \'Morning (fasting)\' THEN 1 WHEN \'After breakfast\' THEN 2 WHEN \'After lunch\' THEN 3 ELSE 4 END', [req.user.sub, prevStart, date]);
-    const daily = rows.filter((row) => String(row.date).slice(0, 10) === date);
-    const mtd = rows.filter((row) => String(row.date).slice(0, 10) >= startMonth);
-    const previousMonth = rows.filter((row) => String(row.date).slice(0, 10) >= prevStart && String(row.date).slice(0, 10) < prevEnd);
+    const { rows } = await pool.query('SELECT reading_date AS date, slot, value FROM readings WHERE user_id = $1 AND reading_date >= $2 AND reading_date <= $3 ORDER BY reading_date, CASE slot WHEN \'Morning (fasting)\' THEN 1 WHEN \'After breakfast\' THEN 2 WHEN \'After lunch\' THEN 3 ELSE 4 END', [req.user.sub, prevStart, date]);
+    const { daily, monthToDate: mtd, previousMonth } = splitReportReadings(rows, date);
     const prevLastDay = new Date(selected.getFullYear(), selected.getMonth(), 0).getDate();
     const prevEndDate = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-${String(prevLastDay).padStart(2, '0')}`;
     res.json({ date, daily: { ...calculateStats(daily), readings: daily }, monthToDate: { ...calculateStats(mtd), start: startMonth, end: date }, previousMonth: { ...calculateStats(previousMonth), start: prevStart, end: prevEndDate } });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateStats, parsePagination, validateReading } from './validation.js';
+import { calculateStats, parsePagination, splitReportReadings, validateReading } from './validation.js';
 
 test('reading validation accepts valid values and rejects missing/out-of-range values', () => {
   assert.equal(validateReading({ date: '2020-01-01', slot: 'After lunch', value: 120 }), null);
@@ -12,6 +12,22 @@ test('reading validation accepts valid values and rejects missing/out-of-range v
 test('report stats include rounded average and friendly empty values', () => {
   assert.deepEqual(calculateStats([{ value: 101 }, { value: 120 }, { value: 130 }]), { highest: 130, lowest: 101, average: 117, count: 3 });
   assert.deepEqual(calculateStats([]), { highest: null, lowest: null, average: null, count: 0 });
+});
+
+test('report periods include the selected day and the full previous month', () => {
+  const rows = [
+    { date: '2026-10-31', value: 80 },
+    { date: '2026-11-01', value: 90 },
+    { date: '2026-11-30', value: 100 },
+    { date: '2026-12-01', value: 110 },
+    { date: '2026-12-25', value: 120 },
+    { date: '2026-12-26', value: 130 }
+  ];
+
+  const periods = splitReportReadings(rows, '2026-12-25');
+  assert.deepEqual(periods.daily.map((row) => row.date), ['2026-12-25']);
+  assert.deepEqual(periods.monthToDate.map((row) => row.date), ['2026-12-01', '2026-12-25']);
+  assert.deepEqual(periods.previousMonth.map((row) => row.date), ['2026-11-01', '2026-11-30']);
 });
 
 test('pagination defaults to page one with twenty rows and enforces bounds', () => {

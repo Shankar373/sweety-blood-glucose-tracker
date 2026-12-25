@@ -37,3 +37,16 @@ export function calculateStats(rows) {
     count: values.length
   };
 }
+
+export function splitReportReadings(rows, date) {
+  const monthStart = `${date.slice(0, 7)}-01`;
+  const selected = new Date(`${date}T00:00:00`);
+  const previousMonthStart = localDateString(new Date(selected.getFullYear(), selected.getMonth() - 1, 1));
+  const rowDate = (row) => String(row.date).slice(0, 10);
+
+  return {
+    daily: rows.filter((row) => rowDate(row) === date),
+    monthToDate: rows.filter((row) => rowDate(row) >= monthStart && rowDate(row) <= date),
+    previousMonth: rows.filter((row) => rowDate(row) >= previousMonthStart && rowDate(row) < monthStart)
+  };
+}
