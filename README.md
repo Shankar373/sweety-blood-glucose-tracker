@@ -88,13 +88,19 @@ Protected routes require `Authorization: Bearer <token>`. API errors include a h
 
 ## Screenshots
 
-The screenshots show the sign-in and account creation screens:
+These screenshots were captured from the running app using the seeded demo account. The dashboard images show the daily report and entry form, plus the month-to-date and previous-month summaries.
+
+![Sweety dashboard and daily report](docs/screenshots/dashboard-top.png)
+
+![Sweety month-to-date and previous-month reports](docs/screenshots/dashboard-reports.png)
+
+The sign-in and account creation screens are included as well:
 
 ![Sweety sign-in screen](docs/screenshots/sign-in.png)
 
 ![Sweety account creation screen](docs/screenshots/sign-up.png)
 
-The screenshots show the built frontend. Start PostgreSQL and seed the database to explore the authenticated dashboard and reports locally.
+Start PostgreSQL and seed the database to explore the authenticated dashboard and reports locally.
 
 ## Notes
 
