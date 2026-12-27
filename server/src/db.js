@@ -11,5 +11,14 @@ export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 export async function initializeDatabase() {
   const schemaPath = fileURLToPath(new URL('../schema.sql', import.meta.url));
-  await pool.query(await readFile(schemaPath, 'utf8'));
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(531849)');
+    await client.query(await readFile(schemaPath, 'utf8'));
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    throw error;
+  } finally { client.release(); }
 }

@@ -1,17 +1,48 @@
 import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import { createToken, requireAuth } from './auth.js';
 import { calculateStats, localDateString, parsePagination, splitReportReadings, validateDateRange, validateReading } from './validation.js';
 
-export function createApp(pool) {
+export function createApp(pool, { demoMode = false } = {}) {
   const app = express();
   app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
-  app.use(express.json());
+  app.use(express.json({ limit: '8kb' }));
+  if (demoMode) app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  if (demoMode) app.post('/api/demo/start', async (req, res, next) => {
+    // Only anonymous synthetic demo accounts are accepted. The short-lived token
+    // and existing user-scoped queries keep visitors' synthetic entries separate.
+    if (req.body && Object.keys(req.body).length) return res.status(400).json({ error: 'Do not send personal information.' });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(531847)');
+      await client.query("DELETE FROM users WHERE email LIKE '%@sweety-demo.invalid' AND created_at < NOW() - INTERVAL '24 hours'");
+      const {rows: counts} = await client.query("SELECT COUNT(*)::int AS count FROM users WHERE email LIKE '%@sweety-demo.invalid'");
+      if (counts[0].count >= 150) {
+        await client.query('ROLLBACK');
+        return res.status(429).json({ error: 'The free demo is busy. Please try later.' });
+      }
+      const id = randomUUID();
+      const { rows } = await client.query('INSERT INTO users (name, email, password_hash) VALUES ($1,$2,$3) RETURNING id,name,email', ['Demo visitor', id+'@sweety-demo.invalid', '!disabled-demo-login']);
+      const user = rows[0];
+      const date = localDateString();
+      await client.query('INSERT INTO readings (user_id, reading_date, slot, value) VALUES ($1,$2,$3,$4)', [user.id,date,'Morning (fasting)',110]);
+      await client.query('COMMIT');
+      res.status(201).json({user,token:createToken(user,true)});
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(()=>{});
+      next(error);
+    } finally { if (client) client.release(); }
+  });
+
 
   app.post('/api/auth/register', async (req, res, next) => {
+    if (demoMode) return res.status(403).json({error:'Use a synthetic demo session only.'});
     try {
       const name = String(req.body.name || '').trim();
       const email = String(req.body.email || '').trim().toLowerCase();
@@ -30,6 +61,7 @@ export function createApp(pool) {
   });
 
   app.post('/api/auth/login', async (req, res, next) => {
+    if (demoMode) return res.status(403).json({error:'Use a synthetic demo session only.'});
     try {
       const email = String(req.body.email || '').trim().toLowerCase();
       const password = String(req.body.password || '');
@@ -73,9 +105,15 @@ export function createApp(pool) {
   app.post('/api/readings', requireAuth, async (req, res, next) => {
     const validationError = validateReading(req.body);
     if (validationError) return res.status(400).json({ error: validationError });
-    const client = await pool.connect();
+    let client;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
+      if (demoMode) {
+        await client.query('SELECT pg_advisory_xact_lock(531848, $1)', [Number(req.user.sub)]);
+        const {rows} = await client.query('SELECT COUNT(*)::int AS count FROM readings WHERE user_id=$1', [req.user.sub]);
+        if (rows[0].count >= 60) { await client.query('ROLLBACK'); return res.status(429).json({error:'This demo allows up to 60 readings per session.'}); }
+      }
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [String(req.user.sub), req.body.date]);
       const { rows: existing } = await client.query('SELECT slot FROM readings WHERE user_id = $1 AND reading_date = $2', [req.user.sub, req.body.date]);
       if (existing.some((row) => row.slot === req.body.slot)) {
@@ -90,10 +128,10 @@ export function createApp(pool) {
       await client.query('COMMIT');
       res.status(201).json({ reading: rows[0] });
     } catch (error) {
-      await client.query('ROLLBACK');
+      if (client) await client.query('ROLLBACK').catch(()=>{});
       if (error.code === '23505') return res.status(409).json({ error: `You already have an ${req.body.slot} reading for this date.` });
       next(error);
-    } finally { client.release(); }
+    } finally { if (client) client.release(); }
   });
 
   app.put('/api/readings/:id', requireAuth, async (req, res, next) => {

@@ -1,0 +1,41 @@
+import os
+from playwright.sync_api import sync_playwright
+url=os.environ['DEMO_TEST_URL']
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--single-process','--disable-gpu'])
+    a=browser.new_context(viewport={'width':1440,'height':900})
+    page=a.new_page()
+    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(url)
+    page.get_by_role('heading',name='Try a private demo session').wait_for()
+    assert page.get_by_role('textbox').count()==0
+    page.get_by_role('button',name='Start synthetic demo').click()
+    page.get_by_text('Daily report',exact=True).wait_for()
+    page.get_by_text('Portfolio demo: fictional readings only.',exact=False).wait_for()
+    page.get_by_label('Time slot').select_option('After lunch')
+    page.get_by_label('Glucose value').fill('135')
+    page.get_by_role('button',name='Save reading').click()
+    page.get_by_role('button',name='Edit After lunch').wait_for()
+    page.reload();page.get_by_role('button',name='Edit After lunch').wait_for()
+    page.get_by_role('button',name='Edit After lunch').click()
+    page.locator('.edit-panel').get_by_label('Glucose value').fill('140')
+    page.get_by_role('button',name='Save changes').click()
+    page.locator('.reading-row').filter(has_text='After lunch').get_by_text('140',exact=False).wait_for()
+    page.on('dialog',lambda d:d.accept())
+    page.get_by_role('button',name='Delete After lunch').click()
+    page.get_by_role('button',name='Delete After lunch').wait_for(state='detached')
+    assert not errors,errors
+    page.get_by_label('Time slot').select_option('After lunch')
+    page.get_by_label('Glucose value').fill('137')
+    page.get_by_role('button',name='Save reading').click()
+    page.get_by_role('button',name='Edit After lunch').wait_for()
+    browser.close()
+    browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--single-process','--disable-gpu'])
+    b=browser.new_context(viewport={'width':390,'height':844})
+    other=b.new_page();other.goto(url)
+    other.get_by_role('button',name='Start synthetic demo').click()
+    other.get_by_text('Daily report',exact=True).wait_for()
+    assert other.get_by_role('button',name='Edit After lunch').count()==0
+    assert other.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    print('PASS desktop/mobile actual browser: private synthetic session, create/edit/delete, persistence after reload, isolated second visitor, no page errors/mobile overflow.')
+    browser.close()

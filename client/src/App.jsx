@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 
+const DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
 const SLOTS = ['Morning (fasting)', 'After breakfast', 'After lunch', 'After dinner'];
 const today = () => {
   const date = new Date();
@@ -24,6 +25,7 @@ function AuthScreen({ onAuthenticated }) {
     finally { setBusy(false); }
   }
 
+  if (DEMO) return <main className="auth-page"><div className="auth-art"><span className="sun">✳</span><span className="art-heart">♡</span><p>Sweety<br/>portfolio demo.</p><small>Explore a synthetic glucose tracker.</small></div><section className="auth-card"><div className="brand"><span className="brand-mark">s</span><span>Sweety</span></div><h1>Try a private demo session</h1><p className="subtle">This is a learning project, not a healthcare service. Use fictional readings only. No real name, email, password, or health information is required. Sessions expire after 24 hours.</p>{error && <div className="alert" role="alert">{error}</div>}<button className="primary full" disabled={busy} onClick={async ()=>{setBusy(true);setError('');try{onAuthenticated(await api('/demo/start',{method:'POST',body:'{}'}));}catch(err){setError(err.message);}finally{setBusy(false);}}}>{busy?'Starting demo…':'Start synthetic demo'}</button></section></main>;
   return <main className="auth-page">
     <div className="auth-art"><span className="sun">✳</span><span className="art-heart">♡</span><p>A little care,<br />one day at a time.</p><small>Your health journey, gently tracked.</small></div>
     <section className="auth-card">
@@ -155,6 +157,7 @@ function Dashboard({ user, token, onLogout }) {
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><span className="brand-mark">s</span><span>Sweety</span></div><div className="topbar-right"><span className="welcome">Hi, {user.name}</span><div className="avatar">{user.name?.[0]?.toUpperCase()}</div><button className="logout" onClick={onLogout}>Log out</button></div></header>
     <main className="dashboard">
+      {DEMO && <div className="notice" role="note">Portfolio demo: fictional readings only. Not a medical tool. Demo sessions expire after 24 hours.</div>}
       <div className="page-intro"><div><div className="eyebrow">YOUR HEALTH, AT A GLANCE</div><h1>A softer way to keep track.</h1><p>Every reading is a small step in caring for yourself.</p></div><div className="date-control"><label htmlFor="report-date">REPORT DATE</label><input id="report-date" type="date" max={today()} value={date} onChange={(e) => { if (e.target.value && e.target.value <= today()) { setDate(e.target.value); setEditing(null); } }} /></div></div>
       {notice && <div className="notice" role="status">✓ {notice}</div>}{error && <div className="alert global-alert" role="alert">{error} <button className="secondary retry-button" onClick={refresh}>Retry</button></div>}
       {loading && <div className="loading">Gathering your readings…</div>}
@@ -182,12 +185,12 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [checking, setChecking] = useState(true);
   useEffect(() => {
-    const token = localStorage.getItem('sweety_token');
+    const token = localStorage.getItem(DEMO ? 'sweety_demo_token' : 'sweety_token');
     if (!token) { setChecking(false); return; }
-    api('/auth/me', { token }).then(({ user }) => setSession({ token, user })).catch(() => localStorage.removeItem('sweety_token')).finally(() => setChecking(false));
+    api('/auth/me', { token }).then(({ user }) => setSession({ token, user })).catch(() => localStorage.removeItem(DEMO ? 'sweety_demo_token' : 'sweety_token')).finally(() => setChecking(false));
   }, []);
-  function authenticated(result) { localStorage.setItem('sweety_token', result.token); setSession(result); }
-  function logout() { localStorage.removeItem('sweety_token'); setSession(null); }
+  function authenticated(result) { localStorage.setItem(DEMO ? 'sweety_demo_token' : 'sweety_token', result.token); setSession(result); }
+  function logout() { localStorage.removeItem(DEMO ? 'sweety_demo_token' : 'sweety_token'); setSession(null); }
   if (checking) return <div className="loading full-page">Getting things ready…</div>;
   return session ? <Dashboard user={session.user} token={session.token} onLogout={logout} /> : <AuthScreen onAuthenticated={authenticated} />;
 }

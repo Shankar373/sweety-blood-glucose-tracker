@@ -142,3 +142,10 @@ A possible truthful résumé bullet once you personally run/review this branch:
 - Headless Chromium + real application + same isolated database type: login, create/edit/delete, custom-range report, session persistence on reload, logout, isolated registration, empty report and mobile width were checked successfully, with no uncaught JavaScript errors.
 - For repeat testing, use a **fresh disposable PostgreSQL database only**. Start the API and Vite, seed once, and run `python docs/verification/api_smoke.py` or `python docs/verification/browser_smoke.py` separately against a newly seeded database. The latter needs Python Playwright and Chromium (install locally, or set `CHROMIUM_EXECUTABLE`).
 - New screenshots show synthetic data only: [custom range](docs/screenshots/portfolio-custom-range.png), [empty mobile](docs/screenshots/portfolio-empty-mobile.png). No public deployment was made.
+
+## Hosted synthetic portfolio demo
+
+The separate hosted demo branch runs the real Vite UI and Express API against a dedicated PostgreSQL database. The hosted `app.mjs` exports Express for Vercel and rejects startup without `DEMO_MODE=true`, an isolated `DATABASE_URL`, and a strong unique `JWT_SECRET`. Never use an existing medical or production database.
+Run `npm run build:demo` to build static demo assets into `public`. Normal `npm run dev` continues to use the regular local login/register workflow.
+
+Demo visitors do not provide names, passwords or email addresses. A server-created synthetic account starts with one fictional reading, receives a 24-hour token, and uses the existing user-scoped CRUD and report routes. The hosted demo disables normal login/register. Up to 150 active demo sessions and 60 readings per session are allowed; expired synthetic accounts are removed on later session creation. Do not enter real biometric or health data. This is not a healthcare service or production-security certification.
