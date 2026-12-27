@@ -113,3 +113,32 @@ Start PostgreSQL and seed the database to explore the authenticated dashboard an
 
 - For a production deployment, serve the app over HTTPS, use secure cookie-based token storage or a carefully managed refresh-token flow, add rate limiting and email verification, and configure database backups and migrations.
 - The development setup expects PostgreSQL to be installed and running separately; Docker is an optional bonus task and is not included.
+
+## Portfolio demo branch (post-submission improvements)
+
+The original submitted assignment remains available in Git history at commit `e669539`. This portfolio update adds a custom date-range report (up to 366 inclusive days) with highest, lowest, average, count and matching readings; improved date/edit form state, offline fonts, keyboard focus, and retryable report errors. The range endpoint is `GET /api/reports/range?start=YYYY-MM-DD&end=YYYY-MM-DD`, requires JWT, and limits data to the requesting user. A report must be refreshed after edits to reflect changes; it never silently presents outdated range statistics as current.
+
+### 3-minute walkthrough
+
+1. Explain the problem: this is a personal log for keeping glucose readings organized, not a diagnostic or treatment tool.
+2. Use the synthetic demo account (see seed instructions above). Explain how a newly registered account is separate.
+3. Add a reading in a free slot; try the same slot again to show the API's duplicate check. Edit/delete the synthetic entry and verify the report updates.
+4. Open the monthly reports and select dates in the custom range report, showing that high, low and average describe entered data only.
+5. Describe the flow: React form -> Express API -> validation/auth -> PostgreSQL -> JSON response -> updated UI. Explain why backend validation still matters even with HTML input bounds.
+6. Explain limitations: the project is a learning/demo application; JWT is kept in localStorage and production would need safer authentication, rate limiting, migrations/backups and privacy review. It is not a production healthcare system.
+7. Describe your contribution honestly, including AI assistance and the code/tests you personally understand or verify; avoid claiming unsupervised authorship.
+
+The server suite includes an isolated in-memory pool: it checks reading CRUD, duplicate and invalid values, date boundaries and cross-user access. These tests do not establish production PostgreSQL concurrency behavior.
+
+A possible truthful résumé bullet once you personally run/review this branch:
+
+> Built and tested an AI-assisted PERN glucose tracking demo featuring authenticated CRUD, server-side validation, user-scoped data access, daily/monthly/custom range reports, and automated API regression tests.
+
+### Verification evidence for this branch
+
+- `npm test`: 8 passing test cases; no failures.
+- `npm run build`: production Vite bundle succeeds.
+- Isolated PostgreSQL 19 pre-release test cluster, **not a production service**: real HTTP smoke checks passed registration, login, account identity, reading create/edit/delete, duplicate and out-of-range rejection, cross-account update/delete/read isolation, report/date validation, and pagination.
+- Headless Chromium + real application + same isolated database type: login, create/edit/delete, custom-range report, session persistence on reload, logout, isolated registration, empty report and mobile width were checked successfully, with no uncaught JavaScript errors.
+- For repeat testing, use a **fresh disposable PostgreSQL database only**. Start the API and Vite, seed once, and run `python docs/verification/api_smoke.py` or `python docs/verification/browser_smoke.py` separately against a newly seeded database. The latter needs Python Playwright and Chromium (install locally, or set `CHROMIUM_EXECUTABLE`).
+- New screenshots show synthetic data only: [custom range](docs/screenshots/portfolio-custom-range.png), [empty mobile](docs/screenshots/portfolio-empty-mobile.png). No public deployment was made.

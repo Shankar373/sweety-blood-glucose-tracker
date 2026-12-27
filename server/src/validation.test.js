@@ -50,3 +50,12 @@ test('pagination defaults to page one with twenty rows and enforces bounds', () 
   assert.equal(parsePagination('0', '10').error, 'Page must be a positive whole number.');
   assert.equal(parsePagination('1', '101').error, 'Limit must be a whole number between 1 and 100.');
 });
+
+test('custom ranges validate calendar dates, order and length', async () => {
+  const { validateDateRange } = await import('./validation.js');
+  assert.equal(validateDateRange('2020-01-01','2020-12-31'),null);
+  assert.match(validateDateRange('2020-02-30','2020-03-01'), /valid/);
+  assert.match(validateDateRange('2020-02-01','2020-01-01'), /before/);
+  assert.match(validateDateRange('2020-01-01','2022-01-01'), /366/);
+  assert.match(validateDateRange('2020-01-01','9999-01-01'), /future/);
+});

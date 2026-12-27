@@ -88,6 +88,22 @@ test('reading lifecycle: add, report with id, edit, then delete', async () => {
     assert.equal(firstReport.daily.readings[0].id, created.id);
     assert.equal(firstReport.daily.readings[0].value, 110);
 
+    const duplicate = await request('/api/readings', { method: 'POST', body: JSON.stringify({ date, slot: 'Morning (fasting)', value: 120 }) });
+    assert.equal(duplicate.status, 409);
+    const invalid = await request('/api/readings', { method: 'POST', body: JSON.stringify({ date, slot: 'After lunch', value: 601 }) });
+    assert.equal(invalid.status, 400);
+    const rangeUrl = `/api/reports/range?start=${date}&end=${date}`;
+    const range = await request(rangeUrl);
+    assert.equal(range.status, 200);
+    assert.equal((await range.json()).count, 1);
+    const otherToken = createToken({ id: 9, name: 'Other', email: 'other@example.test' });
+    const other = await request(rangeUrl, { headers: { Authorization: `Bearer ${otherToken}` } });
+    assert.equal((await other.json()).count, 0);
+    const otherDelete = await request(`/api/readings/${created.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${otherToken}` } });
+    assert.equal(otherDelete.status, 404);
+    assert.equal((await request(rangeUrl, { headers: { Authorization: '' } })).status, 401);
+    assert.equal((await request('/api/reports/range?start=2020-02-30&end=2020-03-01')).status, 400);
+
     const edit = await request(`/api/readings/${created.id}`, {
       method: 'PUT',
       body: JSON.stringify({ date, slot: 'After breakfast', value: 142 })

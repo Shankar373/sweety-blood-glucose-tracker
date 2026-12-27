@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import { createToken, requireAuth } from './auth.js';
-import { calculateStats, localDateString, parsePagination, splitReportReadings, validateReading } from './validation.js';
+import { calculateStats, localDateString, parsePagination, splitReportReadings, validateDateRange, validateReading } from './validation.js';
 
 export function createApp(pool) {
   const app = express();
@@ -119,6 +119,19 @@ export function createApp(pool) {
       if (!rowCount) return res.status(404).json({ error: 'Reading not found.' });
       res.status(204).end();
     } catch (error) { next(error); }
+  });
+
+  app.get('/api/reports/range', requireAuth, async (req, res, next) => {
+    const { start, end } = req.query;
+    const error = validateDateRange(start, end);
+    if (error) return res.status(400).json({ error });
+    try {
+      const { rows } = await pool.query(
+        'SELECT id, reading_date AS date, slot, value FROM readings WHERE user_id = $1 AND reading_date >= $2 AND reading_date <= $3 ORDER BY reading_date, CASE slot WHEN \'Morning (fasting)\' THEN 1 WHEN \'After breakfast\' THEN 2 WHEN \'After lunch\' THEN 3 ELSE 4 END',
+        [req.user.sub, start, end]
+      );
+      res.json({ start, end, ...calculateStats(rows), readings: rows });
+    } catch (err) { next(err); }
   });
 
   app.get('/api/reports', requireAuth, async (req, res, next) => {

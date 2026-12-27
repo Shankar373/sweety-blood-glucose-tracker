@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const SLOTS = ['Morning (fasting)', 'After breakfast', 'After lunch', 'After dinner'];
@@ -62,7 +62,7 @@ function ReadingForm({ initial, date, onSave, onCancel }) {
   const [busy, setBusy] = useState(false);
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
-    try { await onSave(form); }
+    try { await onSave(form); if (!initial) setForm({ date: form.date, slot: '', value: '' }); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -76,6 +76,43 @@ function ReadingForm({ initial, date, onSave, onCancel }) {
   </form>;
 }
 
+function RangeReport({ token, revision }) {
+  const [start, setStart] = useState(() => today().slice(0, 7) + '-01');
+  const [end, setEnd] = useState(today());
+  const [range, setRange] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [version, setVersion] = useState(revision);
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true); setError(''); setRange(null);
+    try {
+      const query = new URLSearchParams({ start, end });
+      setRange(await api(`/reports/range?${query}`, { token }));
+      setVersion(revision);
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+  const current = range && version === revision;
+  return <section className="panel range-panel">
+    <h3>Custom date range</h3>
+    <p className="subtle">Review readings across up to 366 days.</p>
+    <form className="range-form" onSubmit={submit}>
+      <label>Start date<input type="date" value={start} max={end || today()} onChange={e => { setStart(e.target.value); setRange(null); }} required disabled={busy}/></label>
+      <label>End date<input type="date" min={start} max={today()} value={end} onChange={e => { setEnd(e.target.value); setRange(null); }} required disabled={busy}/></label>
+      <button className="primary" disabled={busy}>{busy ? 'Loading…' : 'View report'}</button>
+    </form>
+    {error && <div className="alert" role="alert">{error}</div>}
+    {range && !current && <p className="subtle" role="status">Readings changed. Refresh this report to see the latest results.</p>}
+    {current && <ReportCard title="Range summary" stats={range} dateRange={`${prettyDate(range.start)} – ${prettyDate(range.end)}`}>
+      {range.readings.length > 0 && <div className="range-readings">
+        <h4>Readings in range</h4>
+        <ul>{range.readings.map(reading => <li key={reading.id}><span>{prettyDate(reading.date)} · {reading.slot}</span><strong>{reading.value} mg/dl</strong></li>)}</ul>
+      </div>}
+    </ReportCard>}
+  </section>;
+}
+
 function Dashboard({ user, token, onLogout }) {
   const [date, setDate] = useState(today());
   const [report, setReport] = useState(null);
@@ -83,26 +120,32 @@ function Dashboard({ user, token, onLogout }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const requestId = useRef(0);
   const selectedLabel = useMemo(() => prettyDate(date), [date]);
 
   const refresh = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true); setError('');
-    try { setReport(await api(`/reports?date=${date}`, { token })); }
-    catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+    try {
+      const data = await api(`/reports?date=${date}`, { token });
+      if (id === requestId.current) setReport(data);
+    }
+    catch (err) { if (id === requestId.current) { setReport(null); setError(err.message); } }
+    finally { if (id === requestId.current) setLoading(false); }
   }, [date, token]);
   useEffect(() => { refresh(); }, [refresh]);
 
   async function save(form) {
     await api(editing?.id ? `/readings/${editing.id}` : '/readings', { token, method: editing?.id ? 'PUT' : 'POST', body: JSON.stringify(form) });
-    setEditing(null); setNotice(editing?.id ? 'Reading updated.' : 'Reading saved.');
+    setRevision(v => v + 1); setEditing(null); setNotice(editing?.id ? 'Reading updated.' : 'Reading saved.');
     if (form.date !== date) setDate(form.date);
     else await refresh();
     window.setTimeout(() => setNotice(''), 3000);
   }
   async function remove(reading) {
     if (!window.confirm(`Delete the ${reading.slot} reading of ${reading.value} mg/dl?`)) return;
-    try { await api(`/readings/${reading.id}`, { token, method: 'DELETE' }); setNotice('Reading deleted.'); await refresh(); }
+    try { await api(`/readings/${reading.id}`, { token, method: 'DELETE' }); setRevision(v => v + 1); setNotice('Reading deleted.'); await refresh(); }
     catch (err) { setError(err.message); }
   }
   const prev = report?.previousMonth;
@@ -112,8 +155,8 @@ function Dashboard({ user, token, onLogout }) {
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><span className="brand-mark">s</span><span>Sweety</span></div><div className="topbar-right"><span className="welcome">Hi, {user.name}</span><div className="avatar">{user.name?.[0]?.toUpperCase()}</div><button className="logout" onClick={onLogout}>Log out</button></div></header>
     <main className="dashboard">
-      <div className="page-intro"><div><div className="eyebrow">YOUR HEALTH, AT A GLANCE</div><h1>A softer way to keep track.</h1><p>Every reading is a small step in caring for yourself.</p></div><div className="date-control"><label htmlFor="report-date">REPORT DATE</label><input id="report-date" type="date" max={today()} value={date} onChange={(e) => { setDate(e.target.value); setEditing(null); }} /></div></div>
-      {notice && <div className="notice" role="status">✓ {notice}</div>}{error && <div className="alert global-alert" role="alert">{error}</div>}
+      <div className="page-intro"><div><div className="eyebrow">YOUR HEALTH, AT A GLANCE</div><h1>A softer way to keep track.</h1><p>Every reading is a small step in caring for yourself.</p></div><div className="date-control"><label htmlFor="report-date">REPORT DATE</label><input id="report-date" type="date" max={today()} value={date} onChange={(e) => { if (e.target.value && e.target.value <= today()) { setDate(e.target.value); setEditing(null); } }} /></div></div>
+      {notice && <div className="notice" role="status">✓ {notice}</div>}{error && <div className="alert global-alert" role="alert">{error} <button className="secondary retry-button" onClick={refresh}>Retry</button></div>}
       {loading && <div className="loading">Gathering your readings…</div>}
       {!loading && report && <div className="content-grid">
         <div className="main-column">
@@ -123,12 +166,13 @@ function Dashboard({ user, token, onLogout }) {
           {editing && <section className="panel edit-panel"><ReadingForm key={editing.id} initial={{ ...editing, date: String(editing.date).slice(0, 10) }} date={date} onSave={save} onCancel={() => setEditing(null)} /></section>}
         </div>
         <aside className="side-column">
-          <section className="panel add-panel"><ReadingForm date={date} onSave={save} /></section>
+          <section className="panel add-panel"><ReadingForm key={date} date={date} onSave={save} /></section>
           <ReportCard title="Month to date" dateRange={`${prettyDate(report.monthToDate.start, { day: 'numeric', month: 'short' })} – ${selectedLabel}`} stats={report.monthToDate} variant="compact-report" />
           <ReportCard title="Previous month" dateRange={monthLabel} stats={report.previousMonth} variant="compact-report" />
           <div className="gentle-note"><span>✿</span><p>Patterns take time. Keep showing up for yourself, one day at a time.</p></div>
         </aside>
       </div>}
+      <div className="range-section"><RangeReport token={token} revision={revision} /></div>
       <footer className="page-footer">Sweety helps you keep track. It doesn’t replace advice from your care team.</footer>
     </main>
   </div>;

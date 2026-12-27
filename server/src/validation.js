@@ -15,6 +15,18 @@ export function localDateString(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+export function validateDateRange(start, end) {
+  for (const value of [start, end]) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'Choose valid start and end dates.';
+    const parsed = new Date(`${value}T00:00:00`);
+    if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== value) return 'Choose valid start and end dates.';
+    if (value > localDateString()) return 'Dates cannot be in the future.';
+  }
+  if (start > end) return 'Start date must be on or before end date.';
+  if (Date.parse(end) - Date.parse(start) > 365 * 86400000) return 'Choose a range of at most 366 days.';
+  return null;
+}
+
 export function validateReading(input) {
   if (input.value === undefined || input.value === null || input.value === '') return 'Please enter a glucose value.';
   const value = Number(input.value);
